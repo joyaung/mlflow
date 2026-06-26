@@ -18,7 +18,8 @@ import tempfile
 import urllib
 import uuid
 import warnings
-from typing import TYPE_CHECKING, Any, Literal, Sequence, Union
+from collections.abc import Iterator
+from typing import TYPE_CHECKING, Any, Callable, Literal, Sequence, Union
 
 import yaml
 from pydantic import BaseModel
@@ -137,6 +138,9 @@ if TYPE_CHECKING:
     import PIL
     import plotly
 
+    from mlflow.models import Model
+    from mlflow.protos.unity_catalog_prompt_messages_pb2 import SearchPromptVersionsResponse
+
 
 _logger = logging.getLogger(__name__)
 
@@ -162,16 +166,18 @@ def _validate_model_id_specified(model_id: str) -> None:
         )
 
 
-def _disable_in_databricks(use_uc_message=False):
+def _disable_in_databricks(
+    use_uc_message: bool = False,
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Decorator to disable dataset operations when tracking URI is Databricks.
 
     Args:
         use_uc_message: If True, suggests Unity Catalog instead of fluent API.
     """
 
-    def decorator(func):
+    def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
         @functools.wraps(func)
-        def wrapper(self, *args, **kwargs):
+        def wrapper(self, *args: Any, **kwargs: Any) -> Any:
             if not is_databricks_uri(str(self.tracking_uri)):
                 return func(self, *args, **kwargs)
 
@@ -200,7 +206,7 @@ class MlflowClient:
     can keep the implementation of the tracking and registry clients independent from each other.
     """
 
-    def __init__(self, tracking_uri: str | None = None, registry_uri: str | None = None):
+    def __init__(self, tracking_uri: str | None = None, registry_uri: str | None = None) -> None:
         """
         Args:
             tracking_uri: Address of local or remote tracking server. If not provided, defaults
@@ -223,10 +229,10 @@ class MlflowClient:
         # outside of the `MlflowClient._get_registry_client()` method
 
     @property
-    def tracking_uri(self):
+    def tracking_uri(self) -> str:
         return self._tracking_client.tracking_uri
 
-    def _get_registry_client(self):
+    def _get_registry_client(self) -> ModelRegistryClient:
         """Attempts to create a ModelRegistryClient if one does not already exist.
 
         Raises:
@@ -986,7 +992,7 @@ class MlflowClient:
         """
         self._get_registry_client().delete_prompt_version_tag(name, version, key)
 
-    def _validate_prompt(self, name: str, version: int):
+    def _validate_prompt(self, name: str, version: int) -> None:
         registry_client = self._get_registry_client()
         try:
             pv = registry_client.get_prompt_version(name, version)
@@ -1089,7 +1095,7 @@ class MlflowClient:
         )
 
     @deprecated_parameter("request_id", "trace_id", version="3.0.0")
-    def get_trace(self, trace_id: str, display=True) -> Trace:
+    def get_trace(self, trace_id: str, display: bool = True) -> Trace:
         """
         Get the trace matching the specified ``trace_id``.
 
@@ -1272,7 +1278,7 @@ class MlflowClient:
         attributes: dict[str, Any] | None = None,
         status: SpanStatus | str = "OK",
         end_time_ns: int | None = None,
-    ):
+    ) -> None:
         """
         End the trace with the given trace ID. This will end the root span of the trace and
         log the trace to the backend if configured.
@@ -1499,7 +1505,7 @@ class MlflowClient:
         attributes: dict[str, Any] | None = None,
         status: SpanStatus | str = "OK",
         end_time_ns: int | None = None,
-    ):
+    ) -> None:
         """
         End the span with the given trace ID and span ID.
 
@@ -1528,7 +1534,7 @@ class MlflowClient:
             )
 
     @deprecated_parameter("request_id", "trace_id", version="3.0.0")
-    def set_trace_tag(self, trace_id: str, key: str, value: str):
+    def set_trace_tag(self, trace_id: str, key: str, value: str) -> None:
         """
         Set a tag on the trace with the given trace ID.
 
@@ -1589,7 +1595,7 @@ class MlflowClient:
         max_results: int | None = SEARCH_MAX_RESULTS_DEFAULT,
         filter_string: str | None = None,
         order_by: list[str] | None = None,
-        page_token=None,
+        page_token: str | None = None,
     ) -> PagedList[Experiment]:
         """
         Search for experiments that match the specified search query.
@@ -2447,10 +2453,10 @@ class MlflowClient:
         """
         self._tracking_client.log_inputs(run_id, datasets, models)
 
-    def log_outputs(self, run_id: str, models: list[LoggedModelOutput]):
+    def log_outputs(self, run_id: str, models: list[LoggedModelOutput]) -> None:
         self._tracking_client.log_outputs(run_id, models)
 
-    def log_artifact(self, run_id, local_path, artifact_path=None) -> None:
+    def log_artifact(self, run_id: str, local_path: str, artifact_path: str | None = None) -> None:
         """Write a local file or directory to the remote ``artifact_uri``.
 
         Args:
@@ -2544,7 +2550,7 @@ class MlflowClient:
         self._tracking_client.log_artifacts(run_id, local_dir, artifact_path)
 
     @contextlib.contextmanager
-    def _log_artifact_helper(self, run_id, artifact_file):
+    def _log_artifact_helper(self, run_id: str, artifact_file: str) -> Iterator[str]:
         """Yields a temporary path to store a file, and then calls `log_artifact` against that path.
 
         Args:
@@ -2564,7 +2570,7 @@ class MlflowClient:
             yield tmp_path
             self.log_artifact(run_id, tmp_path, artifact_dir)
 
-    def _log_artifact_async_helper(self, run_id, artifact_file, artifact):
+    def _log_artifact_async_helper(self, run_id: str, artifact_file: str, artifact: Any) -> None:
         """Log artifact asynchronously.
 
         Args:
@@ -2959,7 +2965,7 @@ class MlflowClient:
             # Log tag indicating that the run includes logged image
             self.set_tag(run_id, MLFLOW_LOGGED_IMAGES, True, synchronous)
 
-    def _check_artifact_file_string(self, artifact_file: str):
+    def _check_artifact_file_string(self, artifact_file: str) -> None:
         """Check if the artifact_file contains any forbidden characters.
 
         Args:
@@ -2971,7 +2977,7 @@ class MlflowClient:
             if char in artifact_file:
                 raise ValueError(f"The artifact_file contains forbidden character: {char}")
 
-    def _read_from_file(self, artifact_path):
+    def _read_from_file(self, artifact_path: str) -> "pandas.DataFrame":
         import pandas as pd
 
         if artifact_path.endswith(".json"):
@@ -3305,7 +3311,7 @@ class MlflowClient:
                 "No runs found with the corresponding table artifact.", RESOURCE_DOES_NOT_EXIST
             )
 
-    def _record_logged_model(self, run_id, mlflow_model):
+    def _record_logged_model(self, run_id: str, mlflow_model: "Model") -> None:
         """Record logged model info with the tracking server.
 
         Args:
@@ -3314,7 +3320,7 @@ class MlflowClient:
         """
         self._tracking_client._record_logged_model(run_id, mlflow_model)
 
-    def list_artifacts(self, run_id: str, path=None) -> list[FileInfo]:
+    def list_artifacts(self, run_id: str, path: str | None = None) -> list[FileInfo]:
         """List the artifacts for a run.
 
         Args:
@@ -3797,7 +3803,7 @@ class MlflowClient:
             name=name, description=description, deployment_job_id=deployment_job_id
         )
 
-    def delete_registered_model(self, name: str):
+    def delete_registered_model(self, name: str) -> None:
         """
         Delete registered model.
         Backend raises exception if a registered model with given name does not exist.
@@ -4073,7 +4079,7 @@ class MlflowClient:
         self._raise_if_prompt(name)
         return self._get_registry_client().get_latest_versions(name, stages)
 
-    def set_registered_model_tag(self, name, key, value) -> None:
+    def set_registered_model_tag(self, name: str, key: str, value: Any) -> None:
         """Set a tag for the registered model.
 
         Args:
@@ -4331,7 +4337,7 @@ class MlflowClient:
             model_id=model_id,
         )
 
-    def copy_model_version(self, src_model_uri, dst_name) -> ModelVersion:
+    def copy_model_version(self, src_model_uri: str, dst_name: str) -> ModelVersion:
         """
         Copy a model version from one registered model to another as a new model version.
         If the destination model does not exist, it will be created.
@@ -5918,7 +5924,7 @@ class MlflowClient:
     @translate_prompt_exception
     def search_prompt_versions(
         self, name: str, max_results: int | None = None, page_token: str | None = None
-    ):
+    ) -> "SearchPromptVersionsResponse":
         """
         Search prompt versions for a given prompt name.
 
